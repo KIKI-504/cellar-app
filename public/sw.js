@@ -5,7 +5,6 @@ const APP_SHELL = [
   '/admin',
   '/studio',
   '/boxes',
-  '/labels',
   '/buyer',
   '/local',
 ]

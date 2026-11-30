@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { supabase } from '../../lib/supabase'
 import { getRole } from '../../lib/session'
 import { EMPTY_FILTERS, WINE_GETTERS, SIZE_LABELS, makeAccessors, applyFilters, applySorts, buildOptions } from '../../lib/wine-utils'
+import { printHtml } from '../../lib/print'
 
 // Shared filter/sort accessors. Quantity uses the per-buyer allocation when one is set, as before.
 const BUYER_ACC = makeAccessors({
@@ -174,11 +175,7 @@ function printPriceList(wineList, displayName) {
     <div style="font-family:'DM Mono',monospace;font-size:10px;color:#c8b89a;">${wineList.length} wine${wineList.length !== 1 ? 's' : ''} · All prices per bottle · Duty and VAT paid</div>
     <div style="font-family:'DM Mono',monospace;font-size:10px;color:#c8b89a;">jessica.bride@gmail.com</div>
   </div></body></html>`
-  const iframe = document.createElement('iframe')
-  iframe.style.cssText = 'position:fixed;top:0;left:0;width:0;height:0;border:none;opacity:0;pointer-events:none;'
-  document.body.appendChild(iframe)
-  iframe.onload = () => { iframe.contentWindow.focus(); iframe.contentWindow.print(); setTimeout(() => { if (document.body.contains(iframe)) document.body.removeChild(iframe) }, 3000) }
-  iframe.contentDocument.open(); iframe.contentDocument.write(html); iframe.contentDocument.close()
+  printHtml(html)
 }
 
 // ─── Header (defined OUTSIDE BuyerPage) ─────────────────────────────────────

@@ -4,6 +4,9 @@ import React, { useState, useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { supabase } from '../../lib/supabase'
 import { getRole } from '../../lib/session'
+import { printHtml } from '../../lib/print'
+import { PULL_LIST_CSS, pullListRowHtml } from '../../lib/pull-list'
+import { boxContentsLabelHtml, addressLabelHtml } from '../../lib/munbyn'
 
 const colourDot = (colour) => {
   const c = (colour || '').toLowerCase()
@@ -77,16 +80,7 @@ function sizeBadgeLabel(size) {
   return s + 'cl'
 }
 
-function printMunbynLabel(contact) {
-  const html = `<!DOCTYPE html><html><head><meta charset="utf-8">
-  <style>@import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@300;400;500&display=swap');*{box-sizing:border-box;margin:0;padding:0}@page{size:101.6mm 152.4mm;margin:0}body{width:101.6mm;height:152.4mm;display:flex;align-items:center;justify-content:center;font-family:'DM Mono',monospace;background:#fff}.label{width:88mm;padding:0;display:flex;flex-direction:column;gap:8px}.name{font-size:22px;font-weight:500;color:#1a1008;letter-spacing:0.02em;line-height:1.2;border-bottom:1.5px solid #1a1008;padding-bottom:8px}.field{font-size:13px;color:#3a2a1a;line-height:1.6}.address{font-size:13px;color:#3a2a1a;line-height:1.7;white-space:pre-line}.from{margin-top:16px;padding-top:12px;border-top:1px solid #c8b89a;font-size:10px;color:#7a6652;letter-spacing:0.1em;text-transform:uppercase}</style></head><body>
-  <div class="label"><div class="name">${contact.name}</div>${contact.address ? `<div class="address">${contact.address.replace(/,\s*/g, '\n')}</div>` : ''}${contact.phone ? `<div class="field">${contact.phone}</div>` : ''}${contact.email ? `<div class="field">${contact.email}</div>` : ''}<div class="from">Belle Annee Wines · 25 Hillgate Street, London W8 7SP</div></div></body></html>`
-  const iframe = document.createElement('iframe')
-  iframe.style.cssText = 'position:fixed;top:0;left:0;width:0;height:0;border:none;opacity:0;pointer-events:none;'
-  document.body.appendChild(iframe)
-  iframe.onload = () => { iframe.contentWindow.focus(); iframe.contentWindow.print(); setTimeout(() => { if (document.body.contains(iframe)) document.body.removeChild(iframe) }, 3000) }
-  iframe.contentDocument.open(); iframe.contentDocument.write(html); iframe.contentDocument.close()
-}
+function printMunbynLabel(contact) { printHtml(addressLabelHtml(contact)) }
 
 function InvoiceModal({ box, items: initialItems, invoice: initialInvoice, onClose, onMarkPaid, onRefresh }) {
   const [saving, setSaving] = React.useState(false)
@@ -456,43 +450,12 @@ function PullListView({ box, items, onClose }) {
   const noneTicked = ticked.size === 0
   const allTicked = ticked.size === items.length
   function buildPrintHtml() {
-    const CSS = `@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&family=DM+Mono:wght@400;500&display=swap');
-*{box-sizing:border-box;margin:0;padding:0}
-body{font-family:'Cormorant Garamond',serif;color:#1a1008;background:#fff;padding:40px 44px;font-variant-ligatures:none}
-@media print{body{padding:24px 28px;font-size:12pt} @page{margin:0.8cm}}
-table{width:100%;border-collapse:collapse}`
+    const CSS = PULL_LIST_CSS
     const today = new Date().toLocaleDateString('en-GB', { day:'numeric', month:'long', year:'numeric' }).toUpperCase()
     const tickedItems = items.filter(i => ticked.has(i.id))
     const totalQty = tickedItems.reduce((s,i) => s + (i.quantity||1), 0)
 
-    const rows = tickedItems.map(item => {
-      const fd = item.wine_description || ''; const ci = fd.indexOf(',')
-      const wp = ci > -1 ? fd.slice(0,ci).trim() : fd; const pp = ci > -1 ? fd.slice(ci+1).trim() : ''
-      const qty = item.quantity || 1
-      const badge = sizeBadge(item.wine_bottle_size)
-      const meta = [qty + (qty===1?' bottle':' bottles'), item.wine_vintage, badge].filter(Boolean).join(' · ')
-      const price = item.sale_price ? `£${parseFloat(item.sale_price).toFixed(2)}` : ''
-      const noteText = item.tasting_note || item.buyer_note
-      const noteParts = []
-      if (item.wine_producer_note) noteParts.push(`<div style="font-family:'Cormorant Garamond',serif;font-size:13px;font-style:italic;color:#3a2a1a;line-height:1.65;margin-top:8px;">${item.wine_producer_note}</div>`)
-      if (item.women_note) noteParts.push(`<div style="font-family:'Cormorant Garamond',serif;font-size:14px;font-style:italic;color:#9b3a4a;line-height:1.65;margin-top:6px;">&#9792; ${item.women_note}</div>`)
-      if (noteText) noteParts.push(`<div style="font-family:'Cormorant Garamond',serif;font-size:14px;color:#1a1008;line-height:1.65;margin-top:6px;"><span style="font-family:'DM Mono',monospace;font-size:9px;letter-spacing:0.12em;text-transform:uppercase;font-style:normal;color:#6b4a2a;vertical-align:middle;">JB Tasting Notes: </span><span style="font-style:italic;">${noteText}</span></div>`)
-      return `<tr>
-        <td style="padding:18px 16px 18px 0;border-bottom:1px solid #e0d8cc;vertical-align:top;">
-          <div style="display:flex;align-items:center;gap:8px;">
-            <span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:${colourDot(item.wine_colour)};flex-shrink:0;"></span>
-            <span style="font-family:'Cormorant Garamond',serif;font-size:20px;font-weight:500;color:#1a1008;line-height:1.2;">${wp}</span>
-          </div>
-          ${pp ? `<div style="font-family:'Cormorant Garamond',serif;font-size:15px;color:#1a1008;margin-top:3px;padding-left:15px;">${pp}</div>` : ''}
-          <div style="font-family:'Cormorant Garamond',serif;font-size:14px;color:#6b4a2a;margin-top:4px;padding-left:15px;">${meta}</div>
-          ${noteParts.length ? `<div style="padding-left:15px;">${noteParts.join('')}</div>` : ''}
-        </td>
-        <td style="padding:18px 0 18px 16px;border-bottom:1px solid #e0d8cc;vertical-align:top;text-align:right;width:80px;white-space:nowrap;">
-          ${price ? `<div style="font-family:'Cormorant Garamond',serif;font-size:20px;font-weight:600;color:#6b1e2e;line-height:1;">${price}</div>
-          <div style="font-family:'Cormorant Garamond',serif;font-size:13px;color:#6b4a2a;margin-top:2px;">per bottle</div>` : ''}
-        </td>
-      </tr>`
-    }).join('')
+    const rows = tickedItems.map(item => pullListRowHtml(item, colourDot(item.wine_colour))).join('')
 
     return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Pull List — ${box.name}</title><style>${CSS}</style></head><body>
 <div style="display:flex;justify-content:space-between;align-items:flex-start;padding-bottom:14px;border-bottom:1.5px solid #1a1008;margin-bottom:20px;">
@@ -518,11 +481,7 @@ table{width:100%;border-collapse:collapse}`
 </body></html>`
   }
 
-function handlePrint() {
-    const html = buildPrintHtml(); const win = document.createElement('iframe'); win.style.display = 'none'; document.body.appendChild(win)
-    win.contentDocument.write(html); win.contentDocument.close()
-    win.onload = () => { win.contentWindow.focus(); win.contentWindow.print(); setTimeout(() => document.body.removeChild(win), 1000) }
-  }
+  function handlePrint() { printHtml(buildPrintHtml()) }
   return (
     <div style={{ position:'fixed', inset:0, background:'rgba(20,15,10,0.85)', zIndex:300, display:'flex', alignItems:'flex-start', justifyContent:'center', padding:'20px', overflowY:'auto' }}>
       <div style={{ background:'var(--cream)', width:'100%', maxWidth:'780px', border:'1px solid var(--border)', display:'flex', flexDirection:'column', maxHeight:'calc(100vh - 40px)' }}>
@@ -749,31 +708,7 @@ function CombinedPullListModal({ buyerName, boxes, allItems, onClose }) {
       if (buyerWords.length > 0 && shortName.toLowerCase().startsWith(buyerWords[0].toLowerCase())) {
         shortName = shortName.slice(buyerWords[0].length).replace(/^[\s\-]+/, '').trim()
       }
-      const rows = bItems.map(item => {
-        const fd = item.wine_description || ''; const ci = fd.indexOf(',')
-        const wp = ci > -1 ? fd.slice(0,ci).trim() : fd; const pp = ci > -1 ? fd.slice(ci+1).trim() : ''
-        const qty = item.quantity || 1
-        const badge = sizeBadge(item.wine_bottle_size)
-        const meta = [qty + (qty===1?' bottle':' bottles'), item.wine_vintage, badge].filter(Boolean).join(' · ')
-        const price = item.sale_price ? `£${parseFloat(item.sale_price).toFixed(2)}` : ''
-        const noteText = item.tasting_note || item.buyer_note
-        const noteParts = []
-        if (item.wine_producer_note) noteParts.push(`<div style="font-family:'Cormorant Garamond',serif;font-size:13px;font-style:italic;color:#3a2a1a;line-height:1.65;margin-top:8px;">${item.wine_producer_note}</div>`)
-        if (item.women_note) noteParts.push(`<div style="font-family:'Cormorant Garamond',serif;font-size:14px;font-style:italic;color:#9b3a4a;line-height:1.65;margin-top:6px;">&#9792; ${item.women_note}</div>`)
-        if (noteText) noteParts.push(`<div style="font-family:'Cormorant Garamond',serif;font-size:14px;color:#1a1008;line-height:1.65;margin-top:6px;"><span style="font-family:'DM Mono',monospace;font-size:9px;letter-spacing:0.12em;text-transform:uppercase;font-style:normal;color:#6b4a2a;vertical-align:middle;">JB Tasting Notes: </span><span style="font-style:italic;">${noteText}</span></div>`)
-        return `<tr>
-          <td style="padding:18px 16px 18px 0;border-bottom:1px solid #e0d8cc;vertical-align:top;">
-            <div style="font-family:'Cormorant Garamond',serif;font-size:20px;font-weight:500;color:#1a1008;line-height:1.2;">${wp}</div>
-            ${pp ? `<div style="font-family:'Cormorant Garamond',serif;font-size:15px;color:#1a1008;margin-top:3px;">${pp}</div>` : ''}
-            <div style="font-family:'Cormorant Garamond',serif;font-size:14px;color:#6b4a2a;margin-top:4px;">${meta}</div>
-            ${noteParts.length ? `<div>${noteParts.join('')}</div>` : ''}
-          </td>
-          <td style="padding:18px 0 18px 16px;border-bottom:1px solid #e0d8cc;vertical-align:top;text-align:right;width:80px;white-space:nowrap;">
-            ${price ? `<div style="font-family:'Cormorant Garamond',serif;font-size:20px;font-weight:600;color:#6b1e2e;line-height:1;">${price}</div>
-            <div style="font-family:'Cormorant Garamond',serif;font-size:13px;color:#6b4a2a;margin-top:2px;">per bottle</div>` : ''}
-          </td>
-        </tr>`
-      }).join('')
+      const rows = bItems.map(item => pullListRowHtml(item)).join('')
 
       const boxHeader = `<tr>
         <td colspan="2" style="padding:${boxIdx === 0 ? '0' : '24px'} 0 12px;">
@@ -789,13 +724,7 @@ function CombinedPullListModal({ buyerName, boxes, allItems, onClose }) {
 
     return `<!DOCTYPE html>
 <html><head><meta charset="utf-8"><title>Combined Pull List — ${buyerName}</title>
-<style>
-@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&family=DM+Mono:wght@400;500&display=swap');
-*{box-sizing:border-box;margin:0;padding:0}
-body{font-family:'Cormorant Garamond',serif;color:#1a1008;background:#fff;padding:40px 44px;font-variant-ligatures:none}
-@media print{body{padding:24px 28px;font-size:12pt} @page{margin:0.8cm}}
-table{width:100%;border-collapse:collapse}
-</style>
+<style>${PULL_LIST_CSS}</style>
 </head><body>
 <div style="display:flex;justify-content:space-between;align-items:flex-start;padding-bottom:14px;border-bottom:1.5px solid #1a1008;margin-bottom:24px;">
   <div>
@@ -828,18 +757,7 @@ table{width:100%;border-collapse:collapse}
 <div style="margin-top:32px;padding-top:12px;border-top:1px solid #e0d8cc;font-family:'DM Mono',monospace;font-size:7px;letter-spacing:0.18em;text-transform:uppercase;color:#1a1008;text-align:center;">Belle Année Wines · ${new Date().getFullYear()}</div>
 </body></html>`
   }
-  function handlePrint() {
-    setPrinting(true)
-    const html = buildHtml()
-    const iframe = document.createElement('iframe')
-    iframe.style.cssText = 'position:fixed;top:0;left:0;width:0;height:0;border:none;opacity:0;pointer-events:none;'
-    document.body.appendChild(iframe)
-    iframe.onload = () => {
-      iframe.contentWindow.focus(); iframe.contentWindow.print()
-      setTimeout(() => { if (document.body.contains(iframe)) document.body.removeChild(iframe); setPrinting(false) }, 3000)
-    }
-    iframe.contentDocument.open(); iframe.contentDocument.write(html); iframe.contentDocument.close()
-  }
+  function handlePrint() { setPrinting(true); printHtml(buildHtml(), () => setPrinting(false)) }
 
   return (
     <div style={{ position:'fixed', inset:0, background:'rgba(20,15,10,0.85)', zIndex:300, display:'flex', alignItems:'flex-start', justifyContent:'center', padding:'20px', overflowY:'auto' }}>
@@ -1343,6 +1261,7 @@ export default function BoxPage() {
                           </>
                         )}
                         {activeItems.length > 0 && <button onClick={() => setShowPullList(true)} style={{ background:'none', border:'1px solid var(--ink)', color:'var(--ink)', padding:'8px 14px', fontFamily:'DM Mono,monospace', fontSize:'11px', letterSpacing:'0.1em', textTransform:'uppercase', cursor:'pointer' }}>Pull List</button>}
+                        {activeItems.length > 0 && <button onClick={() => printHtml(boxContentsLabelHtml(activeBox, activeItems))} title="Munbyn 4x6 label for the outside of the box: who it is for, wines and quantities" style={{ background:'none', border:'1px solid var(--ink)', color:'var(--ink)', padding:'8px 14px', fontFamily:'DM Mono,monospace', fontSize:'11px', letterSpacing:'0.1em', textTransform:'uppercase', cursor:'pointer' }}>Box Label</button>}
                         {activeBox.status==='Confirmed' && !activeBox.invoice_id && <button onClick={() => setShowCreateInvoice(true)} style={{ background:'var(--wine)', color:'var(--white)', border:'none', padding:'8px 14px', fontFamily:'DM Mono,monospace', fontSize:'11px', letterSpacing:'0.1em', textTransform:'uppercase', cursor:'pointer' }}>Invoice</button>}
                         {activeBox.invoice_id && <button onClick={async () => { await fetchInvoice(activeBox.invoice_id); setShowInvoice(true) }} style={{ background:'none', border:'1px solid var(--wine)', color:'var(--wine)', padding:'8px 14px', fontFamily:'DM Mono,monospace', fontSize:'11px', letterSpacing:'0.1em', textTransform:'uppercase', cursor:'pointer' }}>View Invoice</button>}
                         {activeBox.status==='Draft' && activeItems.length > 0 && <button onClick={confirmBox} disabled={saving} style={{ background:'#2d6a4f', color:'var(--white)', border:'none', padding:'8px 14px', fontFamily:'DM Mono,monospace', fontSize:'11px', letterSpacing:'0.1em', textTransform:'uppercase', cursor:'pointer' }}>{saving?'Checking...':'Confirm'}</button>}

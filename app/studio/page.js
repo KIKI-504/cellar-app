@@ -7,6 +7,8 @@ import { supabase } from '../../lib/supabase'
 import { getRole } from '../../lib/session'
 import WineDetailPanel from '../../lib/WineDetailPanel'
 import FilterSortBar from '../../lib/FilterSortBar'
+import { openHtmlTab } from '../../lib/print'
+import { storageBoxLabelHtml } from '../../lib/munbyn'
 import { EMPTY_FILTERS, STUDIO_GETTERS, makeAccessors, applyFilters, applySorts, buildOptions } from '../../lib/wine-utils'
 
 const COLOURS = ['Red', 'White', 'Rosé', 'Sparkling', 'Sweet']
@@ -158,11 +160,7 @@ function printLabel(s) {
   const wsLine = wsDP ? `WS Avg DP: \u00a3${wsDP}${wsDate ? '  \u00b7  ' + wsDate : ''}` : 'WS Avg DP:'
   const block = `<div class="label-copy">${mag ? '<div class="line magnum">MAGNUM</div>' : ''}<div class="line vintage">${vintage}</div><div class="line wine">${wineName}</div>${producer ? `<div class="line producer">${producer}</div>` : ''}<div class="line price">DP  \u00a3${dp || '\u2014'}</div><div class="line price">Sale Price  \u00a3${salePrice || '\u2014'}</div><div class="line ws">${wsLine}</div></div>`
   const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><style>@page{size:4in 6in;margin:0}*{box-sizing:border-box;margin:0;padding:0}body{width:4in;height:6in;font-family:Arial,Helvetica,sans-serif;display:flex;flex-direction:column;padding-top:0.25in}.label-copy{width:4in;height:3in;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0.25in;border-bottom:1px dashed #ccc;box-sizing:border-box}.label-copy:last-child{border-bottom:none}.line{text-align:center;line-height:1.2;width:100%}.magnum{font-size:18pt;font-weight:900;letter-spacing:0.15em;text-transform:uppercase;margin-bottom:4pt;border:2px solid #000;padding:2pt 8pt;display:inline-block;width:auto}.vintage{font-size:28pt;font-weight:900;letter-spacing:0.05em;margin-bottom:4pt}.wine{font-size:22pt;font-weight:700;margin-bottom:2pt}.producer{font-size:18pt;font-weight:700;margin-bottom:6pt}.price{font-size:16pt;font-weight:400;margin-bottom:2pt}.ws{font-size:12pt;font-weight:300;margin-top:4pt;color:#555}</style></head><body>${block}${block}</body></html>`
-  const blob = new Blob([html], { type: 'text/html' })
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a'); a.href = url; a.target = '_blank'; a.rel = 'noopener'
-  document.body.appendChild(a); a.click(); document.body.removeChild(a)
-  setTimeout(() => URL.revokeObjectURL(url), 5000)
+  openHtmlTab(html)
 }
 
 export default function StudioPage() {
@@ -789,7 +787,7 @@ export default function StudioPage() {
                       </td>
                       <td style={{ padding:'10px 8px' }}><button onClick={() => setExpandedNote(isExpanded?null:s.id)} style={{ background:isExpanded?'var(--ink)':'none', color:isExpanded?'#fff':'var(--muted)', border:'1px solid var(--border)', padding:'4px 8px', fontFamily:'DM Mono, monospace', fontSize:'9px', cursor:'pointer', letterSpacing:'0.08em', whiteSpace:'nowrap' }}>{isExpanded ? '▲ hide' : '▼ notes'}</button></td>
                       <td style={{ padding:'10px 8px', textAlign:'center' }}><input type="checkbox" checked={!!s.include_in_local} onChange={e => updateStudio(s.id,'include_in_local',e.target.checked)} style={{ cursor:'pointer', width:'16px', height:'16px' }} /></td>
-                      <td style={{ padding:'10px 8px', textAlign:'center' }}><button onClick={() => printLabel(s)} style={{ background:'#f5e6c8', border:'1px solid #d4ad45', color:'#8b6914', padding:'4px 8px', fontFamily:'DM Mono, monospace', fontSize:'10px', cursor:'pointer', letterSpacing:'0.05em' }}>🏷</button></td>
+                      <td style={{ padding:'10px 8px', textAlign:'center', whiteSpace:'nowrap' }}><button onClick={() => printLabel(s)} title="Bottle label (two copies per 4x6)" style={{ background:'#f5e6c8', border:'1px solid #d4ad45', color:'#8b6914', padding:'4px 8px', fontFamily:'DM Mono, monospace', fontSize:'10px', cursor:'pointer', letterSpacing:'0.05em' }}>🏷</button><button onClick={() => openHtmlTab(storageBoxLabelHtml(s))} title="Studio box label: wine, size, source, duty paid, WS average" style={{ background:'#f5e6c8', border:'1px solid #d4ad45', color:'#8b6914', padding:'4px 8px', fontFamily:'DM Mono, monospace', fontSize:'10px', cursor:'pointer', letterSpacing:'0.05em', marginLeft:'4px' }}>📦</button></td>
                       <td style={{ padding:'10px 4px', textAlign:'center', whiteSpace:'nowrap' }}>
                         {isEditing ? <button onClick={() => setEditingRow(null)} style={{ background:'var(--wine)', border:'none', color:'#fff', padding:'3px 8px', fontFamily:'DM Mono, monospace', fontSize:'9px', cursor:'pointer', letterSpacing:'0.05em', marginRight:'4px' }}>Done</button> : <button onClick={() => setEditingRow(s.id)} title="Edit wine name" style={{ background:'none', border:'none', color:'var(--muted)', fontSize:'13px', cursor:'pointer', padding:'2px 4px', opacity:0.5, marginRight:'2px' }}>✎</button>}
                         <button onClick={() => deleteStudio(s.id)} style={{ background:'none', border:'none', color:'var(--muted)', fontSize:'14px', cursor:'pointer', padding:'2px 4px', opacity:0.4 }}>×</button>

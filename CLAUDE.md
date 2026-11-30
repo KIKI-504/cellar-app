@@ -36,8 +36,16 @@ A web app for Jessica, a wine merchant, to manage bonded wine inventory, studio 
 | `/studio` | Admin | Studio inventory management, photo scan, label printing |
 | `/local` | Local Sales | Studio wines marked for local sale |
 | `/buyer` | Buyers | Buyer-facing wine list (curated, competitive wines) |
-| `/labels` | Admin | 4×6" thermal label printing (Munbyn printer) |
+| `/labels` | Admin | Retired — redirects to `/studio`. Bottle labels print from Studio rows; box labels live in `lib/munbyn.js` |
 | `/boxes` | Admin | Box builder — bundle wines into consignment boxes |
+
+---
+
+## Shared print modules
+
+- `lib/print.js` — `printHtml` (hidden iframe) and `openHtmlTab` (blob tab, Safari-safe). Use these; do not copy print code into pages.
+- `lib/pull-list.js` — row layout and CSS shared by the single-box and combined pull lists on `/boxes`.
+- `lib/munbyn.js` — Munbyn 4×6 box labels: customer box label (name, wines, quantities, no prices), Studio box label (wine, size, source, duty paid, WS average), client address label. Content is anchored to the top with no top margin and auto-shrinks to fit.
 
 ---
 
@@ -127,7 +135,7 @@ which simplifies to: `purchase_price < ws_lowest`
 |---|---|---|
 | `app/admin/page.js` | DP Cost column, WS Retail column, competitive ✓/✗ | Both columns use bottle_volume for duty |
 | `app/studio/page.js` | `dp_price` at insert (add modal, scan modal, photo modal) | Use `bottle_size` field (stored as '75', '150', '37.5') |
-| `app/labels/page.js` | `calcDP()` for bond and studio labels | Has `isMagnum()` helper — wire it into calcDP |
+| `lib/munbyn.js` | Studio box label: duty paid and WS average | Uses stored `dp_price`, falls back to the formula with size-based duty |
 | `app/buyer/page.js` | Displays `sale_price` only — no formula | No changes needed |
 | `app/local/page.js` | Displays `dp_price` from studio table — no recalc | No changes needed |
 
