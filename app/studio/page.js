@@ -11,6 +11,7 @@ import { openHtmlTab } from '../../lib/print'
 import { storageBoxLabelHtml } from '../../lib/munbyn'
 import { EMPTY_FILTERS, STUDIO_GETTERS, makeAccessors, applyFilters, applySorts, buildOptions } from '../../lib/wine-utils'
 
+const VIEW_KEY = 'cellar-studio-view'
 const COLOURS = ['Red', 'White', 'Rosé', 'Sparkling', 'Sweet']
 
 // Shared filter/sort accessors for this page, including its page-specific sort columns.
@@ -158,8 +159,14 @@ function printLabel(s) {
   const wsDate = s.wines?.ws_price_date || null
   const wsDP = ws ? ((ws + dutyForSize(s.bottle_size)) * 1.2).toFixed(2) : null
   const wsLine = wsDP ? `WS Avg DP: \u00a3${wsDP}${wsDate ? '  \u00b7  ' + wsDate : ''}` : 'WS Avg DP:'
-  const block = `<div class="label-copy">${mag ? '<div class="line magnum">MAGNUM</div>' : ''}<div class="line vintage">${vintage}</div><div class="line wine">${wineName}</div>${producer ? `<div class="line producer">${producer}</div>` : ''}<div class="line price">DP  \u00a3${dp || '\u2014'}</div><div class="line price">Sale Price  \u00a3${salePrice || '\u2014'}</div><div class="line ws">${wsLine}</div></div>`
-  const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><style>@page{size:4in 6in;margin:0}*{box-sizing:border-box;margin:0;padding:0}body{width:4in;height:6in;font-family:Arial,Helvetica,sans-serif;display:flex;flex-direction:column;padding-top:0.25in}.label-copy{width:4in;height:3in;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0.25in;border-bottom:1px dashed #ccc;box-sizing:border-box}.label-copy:last-child{border-bottom:none}.line{text-align:center;line-height:1.2;width:100%}.magnum{font-size:18pt;font-weight:900;letter-spacing:0.15em;text-transform:uppercase;margin-bottom:4pt;border:2px solid #000;padding:2pt 8pt;display:inline-block;width:auto}.vintage{font-size:28pt;font-weight:900;letter-spacing:0.05em;margin-bottom:4pt}.wine{font-size:22pt;font-weight:700;margin-bottom:2pt}.producer{font-size:18pt;font-weight:700;margin-bottom:6pt}.price{font-size:16pt;font-weight:400;margin-bottom:2pt}.ws{font-size:12pt;font-weight:300;margin-top:4pt;color:#555}</style></head><body>${block}${block}</body></html>`
+  const esc = t => String(t ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+  const block = `<div class="label-copy"><div class="fit">${mag ? '<div class="line"><span class="magnum">MAGNUM</span></div>' : ''}<div class="line vintage">${esc(vintage)}</div><div class="line wine">${esc(wineName)}</div>${producer ? `<div class="line producer">${esc(producer)}</div>` : ''}<div class="line price">DP  £${dp || '—'}</div><div class="line price">Sale Price  £${salePrice || '—'}</div><div class="line ws">${wsLine}</div></div></div>`
+  // One 4x6in sticker, two copies (3in each). The page is exactly 6in tall with nothing
+  // outside it, so the printer never feeds a second sticker. Each copy is scaled up to
+  // fill its half and shrunk only when a long name would otherwise spill.
+  const css = `@page{size:4in 6in;margin:0}*{box-sizing:border-box;margin:0;padding:0}html,body{width:4in;height:6in;overflow:hidden;background:#fff;color:#000;font-family:Arial,Helvetica,sans-serif}.label-copy{width:4in;height:3in;overflow:hidden;display:flex;align-items:center;justify-content:center;padding:0.12in 0.15in}.label-copy+.label-copy{border-top:1px dashed #000}.fit{width:3.7in}.line{text-align:center;line-height:1.15;width:100%}.magnum{font-size:20pt;font-weight:900;letter-spacing:0.15em;border:2px solid #000;padding:2pt 8pt;display:inline-block;margin-bottom:5pt}.vintage{font-size:34pt;font-weight:900;letter-spacing:0.05em;margin-bottom:3pt}.wine{font-size:27pt;font-weight:700;margin-bottom:2pt}.producer{font-size:22pt;font-weight:700;margin-bottom:7pt}.price{font-size:21pt;font-weight:400;margin-bottom:2pt}.ws{font-size:14pt;font-weight:400;margin-top:5pt}`
+  const fitScript = `(function(){function fit(){var cs=document.querySelectorAll('.label-copy');for(var i=0;i<cs.length;i++){var c=cs[i],f=c.firstElementChild,st=getComputedStyle(c);var H=c.clientHeight-parseFloat(st.paddingTop)-parseFloat(st.paddingBottom),W=c.clientWidth-parseFloat(st.paddingLeft)-parseFloat(st.paddingRight);var z=1.45;for(;;){f.style.zoom=z;f.style.width=(W/z)+'px';var r=f.getBoundingClientRect();if((r.height<=H&&f.scrollWidth<=Math.ceil(W/z)+1)||z<=0.4)break;z-=0.03}}}fit();if(document.fonts&&document.fonts.ready)document.fonts.ready.then(fit);window.addEventListener('load',fit)})()`
+  const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(vintage)} ${esc(wineName)}</title><style>${css}</style></head><body>${block}${block}<script>${fitScript}<\/script></body></html>`
   openHtmlTab(html)
 }
 
@@ -230,11 +237,63 @@ export default function StudioPage() {
   const [rosterItems, setRosterItems] = useState([]) // array of {studioId, wineId, name, vintage, qty, salePrice, alreadyOnRoster}
   const [rosterSaving, setRosterSaving] = useState(false)
 
+  // Remember the current view (filters, dates, sort, open notes row, scroll position) so
+  // that leaving for Wine Searcher and coming back lands on the same wine, even when the
+  // phone reloads the app in between. Kept for 3 hours, then the page opens fresh.
+  const viewRestored = useRef(false)
+  const pendingScroll = useRef(null)
+  useEffect(() => {
+    try {
+      const v = JSON.parse(localStorage.getItem(VIEW_KEY) || 'null')
+      if (v && Date.now() - v.at < 3 * 60 * 60 * 1000) {
+        if (typeof v.filterStatus === 'string') setFilterStatus(v.filterStatus)
+        if (v.filters) setFilters({ ...EMPTY_FILTERS, ...v.filters })
+        setFilterDateFrom(v.filterDateFrom || '')
+        setFilterDateTo(v.filterDateTo || '')
+        if (Array.isArray(v.sorts) && v.sorts.length) setSorts(v.sorts)
+        if (v.expandedNote) setExpandedNote(v.expandedNote)
+        if (v.scrollY) pendingScroll.current = v.scrollY
+      }
+    } catch {}
+    viewRestored.current = true
+  }, [])
+  const saveView = () => {
+    if (!viewRestored.current) return
+    try { localStorage.setItem(VIEW_KEY, JSON.stringify({ at: Date.now(), filterStatus, filters, filterDateFrom, filterDateTo, sorts, expandedNote, scrollY: window.scrollY })) } catch {}
+  }
+  const saveViewRef = useRef(saveView)
+  saveViewRef.current = saveView
+  useEffect(() => { saveView() }, [filterStatus, filters, filterDateFrom, filterDateTo, sorts, expandedNote])
+  useEffect(() => {
+    const save = () => saveViewRef.current()
+    const onVis = () => { if (document.visibilityState === 'hidden') save() }
+    document.addEventListener('visibilitychange', onVis)
+    window.addEventListener('pagehide', save)
+    return () => { document.removeEventListener('visibilitychange', onVis); window.removeEventListener('pagehide', save) }
+  }, [])
+  useEffect(() => {
+    if (loading || pendingScroll.current == null) return
+    const y = pendingScroll.current; pendingScroll.current = null
+    requestAnimationFrame(() => window.scrollTo(0, y))
+  }, [loading])
+
   useEffect(() => {
     getRole().then(role => {
       if (role !== 'admin') router.push('/')
-      else fetchStudio()
+      else { isAdminRef.current = true; fetchStudio() }
     })
+  }, [])
+
+  // If the page comes back from the background with nothing loaded (the phone suspended it
+  // mid-request), load again instead of leaving an empty screen.
+  const isAdminRef = useRef(false)
+  const stuckRef = useRef(false)
+  stuckRef.current = !loading && studioWines.length === 0
+  useEffect(() => {
+    const onShow = () => { if (document.visibilityState === 'visible' && isAdminRef.current && stuckRef.current) fetchStudio() }
+    document.addEventListener('visibilitychange', onShow)
+    window.addEventListener('pageshow', onShow)
+    return () => { document.removeEventListener('visibilitychange', onShow); window.removeEventListener('pageshow', onShow) }
   }, [])
 
   async function fetchStudio() {
@@ -787,7 +846,7 @@ export default function StudioPage() {
                       </td>
                       <td style={{ padding:'10px 8px' }}><button onClick={() => setExpandedNote(isExpanded?null:s.id)} style={{ background:isExpanded?'var(--ink)':'none', color:isExpanded?'#fff':'var(--muted)', border:'1px solid var(--border)', padding:'4px 8px', fontFamily:'DM Mono, monospace', fontSize:'9px', cursor:'pointer', letterSpacing:'0.08em', whiteSpace:'nowrap' }}>{isExpanded ? '▲ hide' : '▼ notes'}</button></td>
                       <td style={{ padding:'10px 8px', textAlign:'center' }}><input type="checkbox" checked={!!s.include_in_local} onChange={e => updateStudio(s.id,'include_in_local',e.target.checked)} style={{ cursor:'pointer', width:'16px', height:'16px' }} /></td>
-                      <td style={{ padding:'10px 8px', textAlign:'center', whiteSpace:'nowrap' }}><button onClick={() => printLabel(s)} title="Bottle label (two copies per 4x6)" style={{ background:'#f5e6c8', border:'1px solid #d4ad45', color:'#8b6914', padding:'4px 8px', fontFamily:'DM Mono, monospace', fontSize:'10px', cursor:'pointer', letterSpacing:'0.05em' }}>🏷</button><button onClick={() => openHtmlTab(storageBoxLabelHtml(s))} title="Studio box label: wine, size, source, duty paid, WS average" style={{ background:'#f5e6c8', border:'1px solid #d4ad45', color:'#8b6914', padding:'4px 8px', fontFamily:'DM Mono, monospace', fontSize:'10px', cursor:'pointer', letterSpacing:'0.05em', marginLeft:'4px' }}>📦</button></td>
+                      <td style={{ padding:'10px 8px', textAlign:'center', whiteSpace:'nowrap' }}><button onClick={() => printLabel(s)} title="Bottle label (one 4x6 sticker, two copies)" style={{ background:'#f5e6c8', border:'1px solid #d4ad45', color:'#8b6914', padding:'4px 8px', fontFamily:'DM Mono, monospace', fontSize:'10px', cursor:'pointer', letterSpacing:'0.05em' }}>🏷</button><button onClick={() => openHtmlTab(storageBoxLabelHtml(s))} title="Studio box label: wine, size, source, duty paid, WS average" style={{ background:'#f5e6c8', border:'1px solid #d4ad45', color:'#8b6914', padding:'4px 8px', fontFamily:'DM Mono, monospace', fontSize:'10px', cursor:'pointer', letterSpacing:'0.05em', marginLeft:'4px' }}>📦</button></td>
                       <td style={{ padding:'10px 4px', textAlign:'center', whiteSpace:'nowrap' }}>
                         {isEditing ? <button onClick={() => setEditingRow(null)} style={{ background:'var(--wine)', border:'none', color:'#fff', padding:'3px 8px', fontFamily:'DM Mono, monospace', fontSize:'9px', cursor:'pointer', letterSpacing:'0.05em', marginRight:'4px' }}>Done</button> : <button onClick={() => setEditingRow(s.id)} title="Edit wine name" style={{ background:'none', border:'none', color:'var(--muted)', fontSize:'13px', cursor:'pointer', padding:'2px 4px', opacity:0.5, marginRight:'2px' }}>✎</button>}
                         <button onClick={() => deleteStudio(s.id)} style={{ background:'none', border:'none', color:'var(--muted)', fontSize:'14px', cursor:'pointer', padding:'2px 4px', opacity:0.4 }}>×</button>
@@ -796,7 +855,8 @@ export default function StudioPage() {
 
                     {isExpanded && (
                       <tr style={{ background: 'var(--cream)' }}>
-                        <td colSpan={15} style={{ padding: '16px 20px 16px 36px', borderBottom: '1px solid var(--border)' }}>
+                        <td colSpan={15} className="note-cell" style={{ padding: '16px 20px 16px 36px', borderBottom: '1px solid var(--border)' }}>
+                          <div className="note-panel">
                           {hasWineId && !(buyerNote && s.wines?.producer_note && womenNote) && (
                             <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '8px' }}>
                               <button type="button" onClick={() => draftAll(s)} disabled={draftingAll === s.id} style={{ background: 'none', border: '1px solid var(--border)', color: 'var(--muted)', padding: '4px 10px', fontFamily: 'DM Mono, monospace', fontSize: '9px', letterSpacing: '0.1em', textTransform: 'uppercase', cursor: draftingAll === s.id ? 'wait' : 'pointer' }}>
@@ -804,7 +864,7 @@ export default function StudioPage() {
                               </button>
                             </div>
                           )}
-                          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '20px' }}>
+                          <div className="note-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '20px' }}>
                             <div>
                               <label style={labelStyle}>Wine Note <span style={{ color: '#2d6a4f', fontWeight: 400 }}>vintage-specific · shown on Buyer View, Bottles on Hand, Pull List</span></label>
                               <DraftableNote value={buyerNote} onSave={v => updateWineNote(s.wine_id, v)} onDraft={hasWineId ? () => draftNotes(s, ['buyer_note']) : null} placeholder="Tasting notes, vintage character..." style={{ ...inputStyle, resize: 'vertical', fontFamily: 'Cormorant Garamond, serif', fontSize: '13px', lineHeight: 1.5 }} accent="#2d6a4f" />
@@ -857,6 +917,7 @@ export default function StudioPage() {
                               {wsDate && (<div style={{ fontSize: '10px', color: 'var(--muted)', fontFamily: 'DM Mono, monospace', marginTop: '4px' }}>Last updated: {wsDate}</div>)}
                               <button onClick={() => { const url = `https://www.wine-searcher.com/find/${encodeURIComponent((s.wines?.description || '') + ' ' + (s.wines?.vintage || ''))}`; window.open(url, '_blank') }} style={{ marginTop: '6px', background: 'none', border: '1px solid var(--border)', color: 'var(--muted)', padding: '4px 8px', fontFamily: 'DM Mono, monospace', fontSize: '9px', cursor: 'pointer', letterSpacing: '0.08em', textTransform: 'uppercase' }}>↗ Search WS</button>
                             </div>
+                          </div>
                           </div>
                         </td>
                       </tr>

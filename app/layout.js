@@ -20,6 +20,12 @@ export default function RootLayout({ children }) {
       <body>
         {children}
         <script dangerouslySetInnerHTML={{ __html: `
+          // iPhone/iPad zoom the whole page in when a small text field is tapped, which
+          // makes everything jump about. Capping the scale stops that; pinch zoom still works.
+          if (/iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) {
+            var vp = document.querySelector('meta[name=viewport]');
+            if (vp) vp.setAttribute('content', 'width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover');
+          }
           if ('serviceWorker' in navigator) {
             window.addEventListener('load', function() {
               navigator.serviceWorker.register('/sw.js').catch(function(err) {

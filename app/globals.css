@@ -45,3 +45,15 @@ body {
   .cellar-table td.col-wine .wine-sub { font-size: 9px !important; white-space: normal; }
   .cellar-table td.col-wine .wine-note-input { max-width: 120px !important; }
 }
+
+/* ── Notes panel under a wine row (Studio) ──
+   The table is much wider than the screen, so the panel is pinned to the visible width
+   instead of stretching across the whole table: every field is on screen without
+   scrolling sideways. On a phone the fields stack in one column. */
+.cellar-table .note-panel { position: sticky; left: 0; max-width: calc(100vw - 112px); }
+@media (max-width: 760px) {
+  .cellar-table td.note-cell { padding: 0 !important; }
+  .cellar-table .note-panel { width: 100vw; max-width: 100vw; box-sizing: border-box; padding: 14px 14px 18px; }
+  .cellar-table .note-grid { grid-template-columns: 1fr !important; gap: 14px !important; }
+  .cellar-table .note-panel textarea { min-height: 84px; }
+}
